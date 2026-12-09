@@ -43,6 +43,7 @@ main{max-width:900px;margin:0 auto;padding:12px max(4vw,14px) 60px}
 .meta{font-size:14px;color:var(--mute)}
 .kwh{font-weight:600;color:var(--ink);white-space:nowrap}
 .why{font-size:14px;margin:2px 0 0}
+.own{font-size:15px;font-weight:600}.own i{font-weight:400;color:var(--mute);font-style:normal}
 .acts{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .acts a,.acts button{flex:1 1 auto;text-align:center;text-decoration:none;border:1px solid var(--line);border-radius:10px;padding:9px 10px;color:var(--ink);background:var(--bg);font:inherit;font-size:14px;min-height:42px;white-space:nowrap;cursor:pointer}
 .acts a.call{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:600}
@@ -83,6 +84,9 @@ dialog p{font-size:14px;color:var(--mute);margin:6px 0}
   <label for="key">Google-API-Schlüssel (Places API New)</label>
   <input id="key" autocomplete="off" placeholder="AIza…">
   <p>Mit Schlüssel sucht die App zusätzlich bei Google Maps und findet deutlich mehr Betriebe. Ohne Schlüssel nur OpenStreetMap (kostenlos, aber lückenhaft). Der Schlüssel bleibt nur auf diesem Gerät.</p>
+  <label for="svc">Inhaber-Dienst (Adresse)</label>
+  <input id="svc" autocomplete="off" placeholder="https://script.google.com/macros/s/…/exec">
+  <p>Mit diesem Dienst liest die App bei jeder Firma mit Website automatisch Inhaber bzw. Geschäftsführer aus dem Impressum.</p>
   <label for="minP">Mindest-Priorität anzeigen</label>
   <select id="minP" style="width:100%"><option value="C">A, B und C</option><option value="B">nur A und B</option><option value="A">nur A</option></select>
   <p id="usage"></p>
@@ -241,8 +245,41 @@ async function search(e){
     store.set('cache_'+plz+'_'+km,leads);
     setStatus(`${leads.length} Betriebe für ${plz}${km?' +'+km+' km':''}${key?'':' (nur OpenStreetMap, für mehr Treffer Google-Schlüssel eintragen)'}${errs.length?' · Hinweis: '+errs.join('; '):''}`);
     render();
+    owners();
   }catch(x){setStatus('Fehler: '+x.message)}
   $('#go').disabled=false;
+}
+const OWN=store.get('own',{});
+const siteKey=w=>{try{return new URL(/^https?:/.test(w)?w:'https://'+w).origin}catch(e){return ''}};
+function ownerOf(l){const k=siteKey(l.web||'');return k?OWN[k]:null}
+function ownerText(l,c){if(c&&c.o)return c.o;const o=ownerOf(l);return o&&o.name?o.name+' ('+o.role+')':''}
+function ownerHtml(l,c){
+  if(c.o)return 'Inhaber: '+esc(c.o);
+  const o=ownerOf(l);
+  if(o&&o.name)return esc(o.role)+': '+esc(o.name);
+  if(o&&!o.name)return '<i>Inhaber: nicht im Impressum gefunden, North Data prüfen</i>';
+  if(!l.web)return '<i>Inhaber: keine Website, North Data prüfen</i>';
+  return store.get('svc','')?'<i>Inhaber: wird gesucht…</i>':'<i>Inhaber: Impressum prüfen</i>';
+}
+let ownRun=0;
+async function owners(){
+  const svc=store.get('svc','');if(!svc)return;
+  const run=++ownRun;
+  const todo=[...new Set(leads.filter(l=>l.rule.p!=='C'&&l.web).map(l=>siteKey(l.web)).filter(k=>k&&!OWN[k]))];
+  let done=0;
+  for(let i=0;i<todo.length;i+=10){
+    if(run!==ownRun)return;
+    const part=todo.slice(i,i+10);
+    try{
+      const r=await fetch(svc+(svc.includes('?')?'&':'?')+'urls='+encodeURIComponent(part.join('|')));
+      const j=await r.json();
+      for(const k of part){const o=j[k];OWN[k]=o&&o.name?{name:String(o.name).slice(0,90),role:o.role==='Inhaber'?'Inhaber':'Geschäftsführer',imp:o.impressum||''}:{name:''}}
+      store.set('own',OWN);
+    }catch(x){setStatus('Inhaber-Dienst nicht erreichbar: '+x.message);return}
+    done+=part.length;
+    const st=$('#status').textContent.replace(/ · Inhaber.*$/,'');setStatus(st+` · Inhaber: ${done}/${todo.length} Websites geprüft`);
+    render();
+  }
 }
 const STATI=['Neu','Angerufen','Termin','Angebot','Kein Interesse','Kunde'];
 function render(){
@@ -258,6 +295,7 @@ function render(){
     <h3>${esc(l.name)}${c.s&&c.s!=='Neu'?`<span class="st">${esc(c.s)}</span>`:''}</h3>
     <div class="meta">${esc(r.b)} · <span class="kwh">${esc(r.k)} kWh</span> · ${esc(r.e)}</div>
     <div class="meta">${esc(l.addr||'Adresse fehlt')}${l.phone?' · '+esc(l.phone):''}</div>
+    <div class="own">${ownerHtml(l,c)}</div>
     <p class="why" style="grid-column:1/-1">${esc(r.w)}${c.n?`<br><b>Notiz:</b> ${esc(c.n)}`:''}</p>
     <div class="acts">
       ${l.phone?`<a class="call" href="tel:${esc(l.phone.replace(/[^\d+]/g,''))}">Anrufen</a>`:''}
@@ -269,23 +307,24 @@ function render(){
       <button type="button" data-crm>Status / Notiz</button>
     </div>
     <div class="crm"><select data-s aria-label="Status">${STATI.map(s=>`<option${(c.s||'Neu')===s?' selected':''}>${s}</option>`).join('')}</select>
+      <input data-o placeholder="Inhaber / Geschäftsführer (selbst eintragen)" value="${esc(c.o||'')}">
       <textarea data-n rows="2" placeholder="Notiz, Entscheider, Termin…">${esc(c.n||'')}</textarea></div>
   </article>`}).join('');
 }
 $('#chips').addEventListener('click',e=>{const b=e.target.closest('[data-g]');if(!b)return;filter=b.dataset.g;render()});
 $('#list').addEventListener('click',e=>{if(e.target.matches('[data-crm]'))e.target.closest('.lead').querySelector('.crm').classList.toggle('open')});
 $('#list').addEventListener('change',e=>{const a=e.target.closest('.lead');if(!a)return;const id=a.dataset.id;crm[id]=crm[id]||{};
-  if(e.target.matches('[data-s]'))crm[id].s=e.target.value;if(e.target.matches('[data-n]'))crm[id].n=e.target.value;store.set('crm',crm);render();
+  if(e.target.matches('[data-s]'))crm[id].s=e.target.value;if(e.target.matches('[data-n]'))crm[id].n=e.target.value;if(e.target.matches('[data-o]'))crm[id].o=e.target.value.trim();store.set('crm',crm);render();
   const el=document.querySelector(`.lead[data-id="${CSS.escape(id)}"] .crm`);if(el)el.classList.add('open')});
 $('#f').addEventListener('submit',search);
-$('#setBtn').addEventListener('click',()=>{$('#key').value=store.get('key','');$('#minP').value=store.get('minP','C');
+$('#setBtn').addEventListener('click',()=>{$('#key').value=store.get('key','');$('#svc').value=store.get('svc','');$('#minP').value=store.get('minP','C');
   const u=store.get('usage',{}),m=new Date().toISOString().slice(0,7);$('#usage').textContent=`Google-Abfragen diesen Monat: ${u[m]||0} (Gratiskontingent ca. 1.000, danach kostenpflichtig).`;$('#dlg').showModal()});
-$('#close').addEventListener('click',()=>{store.set('key',$('#key').value.trim());store.set('minP',$('#minP').value);$('#dlg').close();render()});
+$('#close').addEventListener('click',()=>{store.set('key',$('#key').value.trim());store.set('svc',$('#svc').value.trim());store.set('minP',$('#minP').value);$('#dlg').close();render()});
 $('#csv').addEventListener('click',()=>{
   if(!leads.length)return;
-  const head=['Priorität','Firma','Branche','Adresse','Telefon','Website','Geschätzter Verbrauch (kWh/Jahr)','Energieträger','Begründung','Status','Notiz','Impressum','North Data','Google Maps','Quelle'];
+  const head=['Priorität','Firma','Inhaber / Geschäftsführer','Branche','Adresse','Telefon','Website','Geschätzter Verbrauch (kWh/Jahr)','Energieträger','Begründung','Status','Notiz','Impressum','North Data','Google Maps','Quelle'];
   const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
-  const rows=leads.map(l=>{const c=crm[l.id]||{};return [l.rule.p,l.name,l.rule.b,l.addr,l.phone,l.web,l.rule.k,l.rule.e,l.rule.w,c.s||'Neu',c.n||'',l.imp,l.nd,l.maps,l.src]});
+  const rows=leads.map(l=>{const c=crm[l.id]||{};return [l.rule.p,l.name,ownerText(l,c),l.rule.b,l.addr,l.phone,l.web,l.rule.k,l.rule.e,l.rule.w,c.s||'Neu',c.n||'',l.imp,l.nd,l.maps,l.src]});
   const csv='﻿'+[head,...rows].map(r=>r.map(q).join(';')).join('\r\n');
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));a.download=`Leads_${lastPlz}.csv`;document.body.appendChild(a);a.click();a.remove();
 });
