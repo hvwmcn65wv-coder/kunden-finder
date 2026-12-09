@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#13242e">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Leads">
-<title>Lead Generator</title>
+<title>Kunden-Finder</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
@@ -230,7 +230,7 @@ function sortLeads(a,b){return a.rule.p.localeCompare(b.rule.p)||(GRANK[a.rule.g
 async function search(e){
   e.preventDefault();
   const plz=$('#plz').value.trim(),km=+$('#rad').value;if(!/^\d{5}$/.test(plz))return setStatus('Bitte 5-stellige PLZ eingeben.');
-  $('#go').disabled=true;lastPlz=plz;store.set('last',{plz,km});
+  $('#go').disabled=true;$('#go').textContent='Sucht…';lastPlz=plz;store.set('last',{plz,km});
   try{
     setStatus('Ort wird gesucht…');
     const c=await nominatim(plz);
@@ -239,6 +239,7 @@ async function search(e){
     try{raw=raw.concat(await osm(plz,km,c))}catch(x){errs.push(x.message)}
     const key=store.get('key','');
     if(key){try{raw=raw.concat(await google(plz,km,c,key,setStatus))}catch(x){errs.push(x.message)}}
+    if(!raw.length&&errs.length) throw new Error(errs.join('; ')+'. Bitte in einer Minute nochmal auf Suchen drücken.');
     if(km===0) raw=raw.filter(l=>!l.plz||l.plz===plz);
     const cityGuess=(raw.find(l=>/\d{5} \S/.test(l.addr))?.addr.match(/\d{5} ([^,]+)/)||[])[1]||'';
     leads=merge(raw).map(l=>enrich(l,cityGuess)).sort(sortLeads);
@@ -247,7 +248,7 @@ async function search(e){
     render();
     owners();
   }catch(x){setStatus('Fehler: '+x.message)}
-  $('#go').disabled=false;
+  $('#go').disabled=false;$('#go').textContent='Suchen';
 }
 const OWN=store.get('own',{});
 const siteKey=w=>{try{return new URL(/^https?:/.test(w)?w:'https://'+w).origin}catch(e){return ''}};
