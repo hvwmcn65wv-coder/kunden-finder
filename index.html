@@ -143,8 +143,10 @@ let leads=[],filter='Alle',lastPlz='';
 const crm=store.get('crm',{});
 
 function setStatus(t){$('#status').textContent=t}
+function fetchT(url,opt={},ms=20000){const c=new AbortController();const t=setTimeout(()=>c.abort(),ms);return fetch(url,{...opt,signal:c.signal}).finally(()=>clearTimeout(t))}
+function anyOf(ps){return new Promise((res,rej)=>{let n=ps.length,errs=[];if(!n)rej({errors:[]});ps.forEach(p=>p.then(res,e=>{errs.push(e);if(--n===0)rej({errors:errs})}))})}
 async function nominatim(plz){
-  const r=await fetch('https://nominatim.openstreetmap.org/search?format=json&country=de&postalcode='+plz+'&limit=1');
+  const r=await fetchT('https://nominatim.openstreetmap.org/search?format=json&country=de&postalcode='+plz+'&limit=1',{},15000);
   const j=await r.json(); if(!j.length) throw new Error('PLZ nicht gefunden');
   return {lat:+j[0].lat,lon:+j[0].lon,bb:j[0].boundingbox.map(Number)};
 }
@@ -159,10 +161,10 @@ nwr(SCOPE)["tourism"~"^(hotel|guest_house|motel)$"];nwr(SCOPE)["leisure"~"^(fitn
     :`[out:json][timeout:60];area["boundary"="postal_code"]["postal_code"="${plz}"]->.a;(${sel.replaceAll('SCOPE','area.a')});out center tags;`;
   const SERVERS=['https://overpass-api.de/api/interpreter','https://maps.mail.ru/osm/tools/overpass/api/interpreter','https://overpass.private.coffee/api/interpreter','https://overpass.kumi.systems/api/interpreter'];
   // Alle Server gleichzeitig fragen, die erste gültige Antwort gewinnt
-  const ctrls=SERVERS.map(()=>new AbortController());const timer=setTimeout(()=>ctrls.forEach(c=>c.abort()),60000);
+  const ctrls=SERVERS.map(()=>new AbortController());const timer=setTimeout(()=>ctrls.forEach(c=>c.abort()),45000);
   let j=null,last='';
   try{
-    j=await Promise.any(SERVERS.map(async(u,i)=>{
+    j=await anyOf(SERVERS.map(async(u,i)=>{
       const r=await fetch(u,{signal:ctrls[i].signal,method:'POST',body:'data='+encodeURIComponent(q),headers:{'Content-Type':'application/x-www-form-urlencoded'}});
       if(!r.ok) throw new Error(r.status);
       const t=JSON.parse(await r.text());
@@ -188,7 +190,7 @@ async function google(plz,km,c,key,onProg){
       const body={textQuery:`${term} in ${plz} Deutschland`,languageCode:'de',regionCode:'DE',pageSize:20};
       if(km>0) body.locationBias={circle:{center:{latitude:c.lat,longitude:c.lon},radius:Math.min(50000,km*1000+1500)}};
       if(token) body.pageToken=token;
-      const r=await fetch('https://places.googleapis.com/v1/places:searchText',{method:'POST',headers:{'Content-Type':'application/json','X-Goog-Api-Key':key,'X-Goog-FieldMask':fields},body:JSON.stringify(body)});
+      const r=await fetchT('https://places.googleapis.com/v1/places:searchText',{method:'POST',headers:{'Content-Type':'application/json','X-Goog-Api-Key':key,'X-Goog-FieldMask':fields},body:JSON.stringify(body)});
       calls++;
       const j=await r.json();
       if(!r.ok) throw new Error('Google: '+(j.error?.message||r.status));
@@ -230,10 +232,10 @@ function sortLeads(a,b){return a.rule.p.localeCompare(b.rule.p)||(GRANK[a.rule.g
 async function search(e){
   e.preventDefault();
   const plz=$('#plz').value.trim(),km=+$('#rad').value;if(!/^\d{5}$/.test(plz))return setStatus('Bitte 5-stellige PLZ eingeben.');
-  $('#go').disabled=true;$('#go').textContent='Sucht…';lastPlz=plz;store.set('last',{plz,km});
+  $('#go').disabled=true;$('#go').textContent='Sucht…';lastPlz=plz;const t0=Date.now();const tick=setInterval(()=>{$('#go').textContent='Sucht… '+Math.round((Date.now()-t0)/1000)+' s'},1000);store.set('last',{plz,km});
   try{
     setStatus('Ort wird gesucht…');
-    const c=await nominatim(plz);
+    const c=km>0?await nominatim(plz):null;
     let raw=[];const errs=[];
     setStatus('OpenStreetMap wird durchsucht… (kann bis zu 30 Sekunden dauern)');
     try{raw=raw.concat(await osm(plz,km,c))}catch(x){errs.push(x.message)}
@@ -247,8 +249,8 @@ async function search(e){
     setStatus(`${leads.length} Betriebe für ${plz}${km?' +'+km+' km':''}${key?'':' (nur OpenStreetMap, für mehr Treffer Google-Schlüssel eintragen)'}${errs.length?' · Hinweis: '+errs.join('; '):''}`);
     render();
     owners();
-  }catch(x){setStatus('Fehler: '+x.message)}
-  $('#go').disabled=false;$('#go').textContent='Suchen';
+  }catch(x){setStatus('Fehler: '+(x.name==='AbortError'?'Zeitüberschreitung, bitte nochmal suchen':x.message))}
+  clearInterval(tick);$('#go').disabled=false;$('#go').textContent='Suchen';
 }
 const OWN=store.get('own',{});
 const siteKey=w=>{try{return new URL(/^https?:/.test(w)?w:'https://'+w).origin}catch(e){return ''}};
@@ -272,7 +274,7 @@ async function owners(){
     if(run!==ownRun)return;
     const part=todo.slice(i,i+10);
     try{
-      const r=await fetch(svc+(svc.includes('?')?'&':'?')+'urls='+encodeURIComponent(part.join('|')));
+      const r=await fetchT(svc+(svc.includes('?')?'&':'?')+'urls='+encodeURIComponent(part.join('|')));
       const j=await r.json();
       for(const k of part){const o=j[k];OWN[k]=o&&o.name?{name:String(o.name).slice(0,90),role:o.role==='Inhaber'?'Inhaber':'Geschäftsführer',imp:o.impressum||''}:{name:''}}
       store.set('own',OWN);
