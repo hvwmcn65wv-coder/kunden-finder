@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#13242e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Leads">
+<title>Lead Generator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: ruhiges Arbeitswerkzeug für den Außendienst, schnell lesbar im Auto
+   IDEA: Vermessungskarte mit Legende, jede Firma ein markierter Punkt
+   PICTURE: die Lead-Liste selbst, groß, nach A/B/C
+   COLOUR and TYPE: See #bfe3ee, Land #fbfbf2, Tinte #13242e, Akzent Magenta; Overpass
+   LAYOUT: Suchleiste oben fest, Filter-Chips, Karten untereinander */
+:root{color-scheme:light dark;--bg:light-dark(#fbfbf2,#0d1c24);--card:light-dark(#fff,#132a35);--ink:light-dark(#13242e,#e6f1f4);--mute:light-dark(#5b6b73,#93a9b2);--sea:light-dark(#bfe3ee,#173847);--line:light-dark(#dfe5dc,#24414e);--acc:#d6127e;--a:#a8551b;--b:#2f7d9a;--c:#8a979d}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Overpass,system-ui,sans-serif;overflow-x:clip;padding-bottom:env(safe-area-inset-bottom)}
+header{position:sticky;top:0;z-index:5;background:#13242e;color:#fff;padding:12px max(4vw,14px) 12px;box-shadow:0 2px 10px #0003}
+h1{font-size:20px;margin:0 0 8px;font-weight:800;letter-spacing:-.01em;display:flex;justify-content:space-between;align-items:center}
+h1 button{background:none;border:1px solid #ffffff55;color:#fff;border-radius:10px;padding:6px 10px;font:inherit;font-size:14px;min-height:36px}
+form{display:flex;gap:8px;flex-wrap:wrap}
+input,select,textarea{font:inherit;font-size:16px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:10px 12px;min-height:46px}
+header input{flex:1 1 140px;border:0;font-size:20px;font-weight:600;letter-spacing:.08em}
+header select{flex:0 0 auto;border:0}
+.go{background:var(--acc);color:#fff;border:0;border-radius:12px;font:inherit;font-weight:800;padding:0 20px;min-height:46px;cursor:pointer}
+.go:disabled{opacity:.6}
+.bar{display:flex;gap:8px;overflow-x:auto;padding:10px max(4vw,14px);background:var(--sea)}
+.chip{flex:none;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:99px;padding:8px 14px;font:inherit;font-size:15px;min-height:40px;cursor:pointer}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+main{max-width:900px;margin:0 auto;padding:12px max(4vw,14px) 60px}
+.status{color:var(--mute);font-size:14px;margin:4px 0 12px;min-height:20px}
+.sum{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:14px}
+.sum div{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px;text-align:center}
+.sum b{display:block;font-size:26px;line-height:1.1}.sum span{font-size:13px;color:var(--mute)}
+.lead{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin-bottom:10px;display:grid;grid-template-columns:44px minmax(0,1fr);gap:4px 12px}
+.p{grid-row:span 3;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:20px;color:#fff;background:var(--c)}
+.p.A{background:var(--a)}.p.B{background:var(--b)}
+.lead h3{margin:0;font-size:17px;line-height:1.25}
+.meta{font-size:14px;color:var(--mute)}
+.kwh{font-weight:600;color:var(--ink);white-space:nowrap}
+.why{font-size:14px;margin:2px 0 0}
+.acts{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.acts a,.acts button{flex:1 1 auto;text-align:center;text-decoration:none;border:1px solid var(--line);border-radius:10px;padding:9px 10px;color:var(--ink);background:var(--bg);font:inherit;font-size:14px;min-height:42px;white-space:nowrap;cursor:pointer}
+.acts a.call{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:600}
+.crm{grid-column:1/-1;display:none;gap:6px;margin-top:8px}
+.crm.open{display:grid}
+.st{font-size:12px;border-radius:99px;padding:2px 8px;background:var(--sea);margin-left:6px;white-space:nowrap}
+.empty{text-align:center;color:var(--mute);padding:40px 10px}
+dialog{border:0;border-radius:18px;max-width:520px;width:calc(100% - 28px);background:var(--card);color:var(--ink);padding:20px}
+dialog::backdrop{background:#0008}
+dialog label{display:block;font-weight:600;margin:12px 0 4px}
+dialog input{width:100%}
+dialog p{font-size:14px;color:var(--mute);margin:6px 0}
+.row{display:flex;gap:8px;justify-content:flex-end;margin-top:16px}
+.row button{min-height:44px;border-radius:12px;padding:0 16px;font:inherit;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+@media(max-width:480px){.sum b{font-size:22px}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Kunden-Finder <button id="setBtn" type="button">Einstellungen</button></h1>
+  <form id="f">
+    <input id="plz" inputmode="numeric" pattern="[0-9]{5}" maxlength="5" placeholder="PLZ" aria-label="Postleitzahl" required>
+    <select id="rad" aria-label="Umkreis">
+      <option value="0">nur PLZ</option><option value="2">+2 km</option><option value="5">+5 km</option><option value="10">+10 km</option>
+    </select>
+    <button class="go" id="go">Suchen</button>
+  </form>
+</header>
+<nav class="bar" id="chips" aria-label="Filter"></nav>
+<main>
+  <div class="status" id="status">PLZ eingeben und suchen. Ergebnisse sind nach Priorität sortiert.</div>
+  <div class="sum" id="sum" hidden></div>
+  <div id="list"><div class="empty">Noch keine Suche.</div></div>
+</main>
+<dialog id="dlg">
+  <h2 style="margin:0;font-size:22px">Einstellungen</h2>
+  <label for="key">Google-API-Schlüssel (Places API New)</label>
+  <input id="key" autocomplete="off" placeholder="AIza…">
+  <p>Mit Schlüssel sucht die App zusätzlich bei Google Maps und findet deutlich mehr Betriebe. Ohne Schlüssel nur OpenStreetMap (kostenlos, aber lückenhaft). Der Schlüssel bleibt nur auf diesem Gerät.</p>
+  <label for="minP">Mindest-Priorität anzeigen</label>
+  <select id="minP" style="width:100%"><option value="C">A, B und C</option><option value="B">nur A und B</option><option value="A">nur A</option></select>
+  <p id="usage"></p>
+  <div class="row"><button type="button" id="csv">Als Excel-Liste speichern</button><button type="button" id="close">Fertig</button></div>
+</dialog>
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const store={get(k,d){try{const v=localStorage.getItem('lg_'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('lg_'+k,JSON.stringify(v))}catch(e){}}};
+
+/* Branchen-Regeln: Reihenfolge = deine Prioritäten. kwh = grobe Jahresschätzung Strom+Gas */
+const RULES=[
+ {id:'kette',g:'Supermarkt',b:'Supermarkt (Kette, zentral)',re:/lidl|aldi|netto|penny|kaufland|norma|rossmann|dm-drogerie|\bdm\b/i,p:'C',k:'200.000+',e:'Strom',w:'Hoher Verbrauch, aber zentraler Energieeinkauf.'},
+ {id:'metzger',g:'Metzger',b:'Metzgerei',re:/butcher|metzger|fleischerei|schlachter|wurst/i,p:'A',k:'60.000–150.000',e:'Strom + Gas',w:'Kühlzellen rund um die Uhr, Kochkessel, Räucheranlage.'},
+ {id:'baecker',g:'Bäcker',b:'Bäckerei',re:/bakery|bäcker|baecker|backstube|backhaus|konditor|pastry|brot/i,p:'A',k:'60.000–150.000',e:'Strom + Gas',w:'Backöfen, Gärschränke, Kühlung, früher Betriebsstart. Filiale oder eigene Backstube prüfen.'},
+ {id:'waesche',g:'Wäscherei',b:'Wäscherei / Reinigung',re:/laundry|dry_cleaning|wäscherei|waescherei|reinigung|textilpflege|waschsalon|mangel/i,p:'A',k:'80.000–300.000',e:'Strom + Gas',w:'Waschmaschinen, Trockner, Mangeln, viel Warmwasser.'},
+ {id:'hv',g:'Hausverwaltung',b:'Hausverwaltung',re:/property_management|hausverwaltung|immobilienverwaltung|grundstücksverwaltung|weg-verwaltung|objektverwaltung|liegenschaft|wohnungsbau|wohnbau/i,p:'A',k:'Portfolio oft 300.000+',e:'Heizgas + Allgemeinstrom',w:'Viele Objekte gebündelt, großer Hebel.'},
+ {id:'pflege',g:'Gewerbe',b:'Pflegeheim',re:/nursing_home|pflegeheim|seniorenheim|seniorenzentrum|altenheim|pflegezentrum/i,p:'A',k:'200.000+',e:'Strom + Gas',w:'Rund-um-die-Uhr-Betrieb, Küche, Wäsche, Heizung.'},
+ {id:'hotel',g:'Gewerbe',b:'Hotel / Pension',re:/\bhotel|lodging|guest_house|pension|gästehaus/i,p:'A',k:'80.000–300.000',e:'Strom + Gas',w:'Warmwasser, Heizung, Küche, Wäsche.'},
+ {id:'fit',g:'Gewerbe',b:'Fitnessstudio / Sport',re:/fitness|gym|sports_centre|sportcenter|schwimm|sauna|spa\b/i,p:'A',k:'80.000–250.000',e:'Strom + Gas',w:'Duschen, Lüftung, Geräte, lange Öffnungszeiten.'},
+ {id:'wash',g:'Gewerbe',b:'Autowaschanlage',re:/car_wash|waschanlage|waschstraße|autowasch/i,p:'A',k:'60.000–200.000',e:'Strom + Gas',w:'Pumpen, Gebläse, Warmwasser.'},
+ {id:'brau',g:'Produktion',b:'Brauerei / Kelterei / Molkerei',re:/brewery|brauerei|molkerei|käserei|dairy|kelterei|getränkeherstell|mosterei/i,p:'A',k:'200.000+',e:'Strom + Gas',w:'Prozesswärme, Kühlung, Abfüllung.'},
+ {id:'kantine',g:'Gastro',b:'Kantine / Großküche',re:/canteen|kantine|betriebsrestaurant|großküche|catering|partyservice/i,p:'A',k:'100.000+',e:'Strom + Gas',w:'Großküche, Spülstraße, Kühlung.'},
+ {id:'doener',g:'Gastro',b:'Döner / Imbiss',re:/kebab|kebap|döner|doener|doner|dürüm|yufka|imbiss|imbiß|grill(?!e)/i,p:'A',k:'50.000–90.000',e:'Strom + Gas',w:'Dönerspieß-Grill, Fritteuse, Kühlung, lange Öffnungszeiten.'},
+ {id:'pizza',g:'Gastro',b:'Pizzeria',re:/pizza/i,p:'A',k:'50.000–90.000',e:'Strom + Gas',w:'Pizzaofen, Kühlung, oft Lieferdienst.'},
+ {id:'markt',g:'Supermarkt',b:'Supermarkt',re:/supermarket|grocery|edeka|rewe|nahkauf|markant|tegut|wasgau|hit\b|globus|marktkauf|lebensmittel|getränkemarkt|beverages/i,p:'A',k:'150.000–400.000',e:'Strom',w:'Kühlregale rund um die Uhr. Edeka/Rewe oft selbständige Kaufleute: lokal entscheidbar.'},
+ {id:'fast',g:'Gastro',b:'Schnellrestaurant',re:/fast_food|mcdonald|burger king|kfc|subway/i,p:'B',k:'40.000–150.000',e:'Strom + Gas',w:'Ketten oft zentraler Einkauf, Franchisenehmer prüfen.'},
+ {id:'rest',g:'Gastro',b:'Restaurant / Gaststätte',re:/restaurant|gaststätte|gasthaus|gasthof|wirtshaus|trattoria|ristorante|sushi|asia|biergarten|food_court|meal_takeaway|meal_delivery|steak|burger|weinstube/i,p:'A',k:'50.000–120.000',e:'Strom + Gas',w:'Küche, Kühlung, Spülmaschine, Heizung Gastraum.'},
+ {id:'cafe',g:'Gastro',b:'Café / Bar',re:/\bcafe\b|café|coffee|bar\b|pub\b|kneipe|lounge|shisha|eiscafe|ice_cream|night_club|diskothek/i,p:'B',k:'30.000–70.000',e:'Strom + Gas',w:'Kaffeemaschinen, Kühlung, Heizung; Größe prüfen.'},
+ {id:'werk',g:'Gewerbe',b:'Kfz-Werkstatt',re:/car_repair|kfz|autohaus|werkstatt|car_dealer|reifen/i,p:'B',k:'30.000–100.000',e:'Strom + Gas',w:'Hebebühnen, Kompressor, Hallenheizung.'},
+ {id:'prod',g:'Produktion',b:'Produktion / Industrie',re:/\bworks\b|industrial|kunststoff|metallbau|maschinenbau|stahlbau|druckerei|printer|lackier|galvan|gießerei|fertigung|werk\b|schreinerei|tischlerei|carpenter|metal_construction|cnc|zerspan|verpackung|kartonag|elektronik|gmbh & co\.? kg|industrie/i,p:'A',k:'100.000–500.000',e:'Strom + Gas',w:'Maschinen, Druckluft, Hallenheizung. Größe vor Ort prüfen.'},
+ {id:'handw',g:'Gewerbe',b:'Handwerk',re:/craft|elektriker|sanitär|heizung|maler|schlosser|bau\b|bauunternehmen/i,p:'B',k:'30.000–80.000',e:'Strom + Gas',w:'Werkstatt/Lager; Größe prüfen.'},
+ {id:'laden',g:'Gewerbe',b:'Lebensmittelladen / Kiosk',re:/convenience|kiosk|deli|feinkost|obst|gemüse|asia ?markt|türkisch|international/i,p:'B',k:'30.000–80.000',e:'Strom',w:'Kühltheken; Größe prüfen.'},
+];
+const GROUPS=['Alle','A','Gastro','Metzger','Bäcker','Wäscherei','Hausverwaltung','Produktion','Supermarkt','Gewerbe'];
+const GRANK={Gastro:0,Metzger:1,'Bäcker':2,'Wäscherei':3,Hausverwaltung:4,Produktion:5,Supermarkt:6,Gewerbe:7};
+const SUB=['doener','kantine','pizza','rest','fast','cafe'];
+function classify(text){
+  for(const r of RULES) if(r.re.test(text)) return r;
+  return {id:'sonst',g:'Gewerbe',b:'Sonstiges Gewerbe',p:'C',k:'unklar',e:'–',w:'Branche unklar, vor Ort prüfen.'};
+}
+function bump(r,name){
+  // Größere Rechtsform hebt B auf A
+  if(r.p==='B'&&/\b(gmbh|ag|kg|se)\b/i.test(name)) return {...r,p:'A',w:r.w+' Rechtsform deutet auf größeren Betrieb.'};
+  if(r.id==='baecker'&&/filiale/i.test(name)) return {...r,p:'B',k:'40.000–70.000',w:'Verkaufsfiliale, Vertrag meist zentral bei der Bäckerei.'};
+  return r;
+}
+
+/* Google search terms (eine Abfrage je Begriff) */
+const GTERMS=['Döner Kebab','Pizzeria','Restaurant','Imbiss','Café','Metzgerei','Bäckerei','Wäscherei','Textilreinigung','Hausverwaltung','Supermarkt','Hotel','Fitnessstudio','Pflegeheim','Autowaschanlage','Kfz Werkstatt','Druckerei','Metallbau','Schreinerei','Kunststoff Fertigung','Maschinenbau','Brauerei'];
+
+let leads=[],filter='Alle',lastPlz='';
+const crm=store.get('crm',{});
+
+function setStatus(t){$('#status').textContent=t}
+async function nominatim(plz){
+  const r=await fetch('https://nominatim.openstreetmap.org/search?format=json&country=de&postalcode='+plz+'&limit=1');
+  const j=await r.json(); if(!j.length) throw new Error('PLZ nicht gefunden');
+  return {lat:+j[0].lat,lon:+j[0].lon,bb:j[0].boundingbox.map(Number)};
+}
+async function osm(plz,km,c){
+  const sel=`nwr(SCOPE)["amenity"~"^(restaurant|fast_food|cafe|bar|pub|biergarten|canteen|food_court|ice_cream|nightclub|car_wash|nursing_home)$"];
+nwr(SCOPE)["shop"~"^(bakery|butcher|supermarket|laundry|dry_cleaning|convenience|pastry|deli|beverages|car_repair|greengrocer)$"];
+nwr(SCOPE)["craft"]["name"];nwr(SCOPE)["office"~"^(property_management|company)$"]["name"];
+nwr(SCOPE)["man_made"="works"]["name"];nwr(SCOPE)["building"="industrial"]["name"];
+nwr(SCOPE)["tourism"~"^(hotel|guest_house|motel)$"];nwr(SCOPE)["leisure"~"^(fitness_centre|sports_centre)$"]["name"];`;
+  const q=km>0
+    ?`[out:json][timeout:60];(${sel.replaceAll('SCOPE','around:'+(km*1000+1500)+','+c.lat+','+c.lon)});out center tags;`
+    :`[out:json][timeout:60];area["boundary"="postal_code"]["postal_code"="${plz}"]->.a;(${sel.replaceAll('SCOPE','area.a')});out center tags;`;
+  const r=await fetch('https://overpass-api.de/api/interpreter',{method:'POST',body:'data='+encodeURIComponent(q),headers:{'Content-Type':'application/x-www-form-urlencoded'}});
+  if(!r.ok) throw new Error('OpenStreetMap antwortet nicht ('+r.status+')');
+  const j=await r.json();
+  return j.elements.filter(e=>e.tags&&e.tags.name).map(e=>{const t=e.tags;
+    const addr=[[t['addr:street'],t['addr:housenumber']].filter(Boolean).join(' '),[t['addr:postcode'],t['addr:city']].filter(Boolean).join(' ')].filter(Boolean).join(', ');
+    return {name:t.name,text:[t.name,t.amenity,t.shop,t.craft,t.office,t.cuisine,t.man_made,t.building,t.tourism,t.leisure,t.industrial,t.operator].filter(Boolean).join(' '),
+      addr,plz:t['addr:postcode']||'',phone:t.phone||t['contact:phone']||'',web:t.website||t['contact:website']||'',
+      lat:e.lat??e.center?.lat,lon:e.lon??e.center?.lon,src:'OpenStreetMap',open:t.opening_hours||''}});
+}
+async function google(plz,km,c,key,onProg){
+  const out=[];let calls=0;
+  const fields='places.id,places.displayName,places.formattedAddress,places.addressComponents,places.nationalPhoneNumber,places.websiteUri,places.types,places.primaryTypeDisplayName,places.location,places.googleMapsUri,places.businessStatus,nextPageToken';
+  for(const [i,term] of GTERMS.entries()){
+    onProg(`Google: ${term} (${i+1}/${GTERMS.length})`);
+    let token='',page=0;
+    do{
+      const body={textQuery:`${term} in ${plz} Deutschland`,languageCode:'de',regionCode:'DE',pageSize:20};
+      if(km>0) body.locationBias={circle:{center:{latitude:c.lat,longitude:c.lon},radius:Math.min(50000,km*1000+1500)}};
+      if(token) body.pageToken=token;
+      const r=await fetch('https://places.googleapis.com/v1/places:searchText',{method:'POST',headers:{'Content-Type':'application/json','X-Goog-Api-Key':key,'X-Goog-FieldMask':fields},body:JSON.stringify(body)});
+      calls++;
+      const j=await r.json();
+      if(!r.ok) throw new Error('Google: '+(j.error?.message||r.status));
+      for(const p of j.places||[]){
+        if(p.businessStatus&&p.businessStatus!=='OPERATIONAL') continue;
+        const pc=(p.addressComponents||[]).find(a=>a.types.includes('postal_code'))?.longText||'';
+        out.push({name:p.displayName?.text||'',text:[p.displayName?.text,p.primaryTypeDisplayName?.text,(p.types||[]).join(' ')].join(' '),term,
+          addr:(p.formattedAddress||'').replace(/, Deutschland$/,''),plz:pc,phone:p.nationalPhoneNumber||'',web:p.websiteUri||'',
+          lat:p.location?.latitude,lon:p.location?.longitude,maps:p.googleMapsUri,src:'Google Maps',gid:p.id});
+      }
+      token=(j.places||[]).length===20?j.nextPageToken:'';page++;
+    }while(token&&page<3);
+  }
+  const u=store.get('usage',{});const m=new Date().toISOString().slice(0,7);u[m]=(u[m]||0)+calls;store.set('usage',u);
+  return out;
+}
+const norm=s=>s.toLowerCase().replace(/gmbh|&|co\.?|kg|e\.k\.|inh\..*|[^a-zäöüß0-9]/g,'');
+function dist(a,b){if(a.lat==null||b.lat==null)return 1e9;const d=(a.lat-b.lat)*111e3,e=(a.lon-b.lon)*111e3*Math.cos(a.lat*Math.PI/180);return Math.hypot(d,e)}
+function merge(list){
+  const res=[];
+  for(const x of list){
+    const n=norm(x.name);
+    const hit=res.find(y=>(norm(y.name)===n&&dist(x,y)<300)||(x.phone&&y.phone&&x.phone.replace(/\D/g,'').slice(-7)===y.phone.replace(/\D/g,'').slice(-7))||(dist(x,y)<25&&(norm(y.name).includes(n)||n.includes(norm(y.name)))));
+    if(hit){for(const k of ['addr','phone','web','maps','plz','gid'])if(!hit[k]&&x[k])hit[k]=x[k];hit.text+=' '+x.text;if(!hit.src.includes(x.src))hit.src+=' + '+x.src}
+    else res.push({...x});
+  }
+  return res;
+}
+function enrich(l,city){
+  let r=classify(l.text);if(r.id==='sonst'&&l.term)r=classify(l.term);r=bump(r,l.name);
+  const q=encodeURIComponent(l.name+(city?' '+city:''));
+  const id=l.gid||norm(l.name)+'_'+(l.lat||0).toFixed(4);
+  let imp='';if(l.web){try{const u=new URL(/^https?:/.test(l.web)?l.web:'https://'+l.web);imp=u.origin+'/impressum'}catch(e){}}
+  return {...l,id,rule:r,maps:l.maps||(l.lat?`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(l.name+' '+l.addr)}`:''),
+    nav:l.lat?`https://www.google.com/maps/dir/?api=1&destination=${l.lat},${l.lon}`:'',nd:'https://www.northdata.de/?query='+q,imp};
+}
+function sortLeads(a,b){return a.rule.p.localeCompare(b.rule.p)||(GRANK[a.rule.g]-GRANK[b.rule.g])||(SUB.indexOf(a.rule.id)-SUB.indexOf(b.rule.id))||a.name.localeCompare(b.name,'de')}
+
+async function search(e){
+  e.preventDefault();
+  const plz=$('#plz').value.trim(),km=+$('#rad').value;if(!/^\d{5}$/.test(plz))return setStatus('Bitte 5-stellige PLZ eingeben.');
+  $('#go').disabled=true;lastPlz=plz;store.set('last',{plz,km});
+  try{
+    setStatus('Ort wird gesucht…');
+    const c=await nominatim(plz);
+    let raw=[];const errs=[];
+    setStatus('OpenStreetMap wird durchsucht…');
+    try{raw=raw.concat(await osm(plz,km,c))}catch(x){errs.push(x.message)}
+    const key=store.get('key','');
+    if(key){try{raw=raw.concat(await google(plz,km,c,key,setStatus))}catch(x){errs.push(x.message)}}
+    if(km===0) raw=raw.filter(l=>!l.plz||l.plz===plz);
+    const cityGuess=(raw.find(l=>/\d{5} \S/.test(l.addr))?.addr.match(/\d{5} ([^,]+)/)||[])[1]||'';
+    leads=merge(raw).map(l=>enrich(l,cityGuess)).sort(sortLeads);
+    store.set('cache_'+plz+'_'+km,leads);
+    setStatus(`${leads.length} Betriebe für ${plz}${km?' +'+km+' km':''}${key?'':' (nur OpenStreetMap, für mehr Treffer Google-Schlüssel eintragen)'}${errs.length?' · Hinweis: '+errs.join('; '):''}`);
+    render();
+  }catch(x){setStatus('Fehler: '+x.message)}
+  $('#go').disabled=false;
+}
+const STATI=['Neu','Angerufen','Termin','Angebot','Kein Interesse','Kunde'];
+function render(){
+  const minP=store.get('minP','C');
+  const vis=leads.filter(l=>l.rule.p<=minP).filter(l=>filter==='Alle'||(filter==='A'?l.rule.p==='A':l.rule.g===filter));
+  const cnt=p=>leads.filter(l=>l.rule.p===p).length;
+  $('#sum').hidden=!leads.length;
+  $('#sum').innerHTML=[['Gesamt',leads.length],['Prio A',cnt('A')],['Prio B',cnt('B')],['Prio C',cnt('C')]].map(([t,n])=>`<div><b>${n}</b><span>${t}</span></div>`).join('');
+  $('#chips').innerHTML=GROUPS.map(g=>`<button class="chip" aria-pressed="${g===filter}" data-g="${esc(g)}">${g==='A'?'Nur Prio A':esc(g)}</button>`).join('');
+  if(!vis.length){$('#list').innerHTML=`<div class="empty">${leads.length?'Keine Treffer in diesem Filter.':'Noch keine Suche.'}</div>`;return}
+  $('#list').innerHTML=vis.map(l=>{const c=crm[l.id]||{};const r=l.rule;return `<article class="lead" data-id="${esc(l.id)}">
+    <div class="p ${r.p}" aria-label="Priorität ${r.p}">${r.p}</div>
+    <h3>${esc(l.name)}${c.s&&c.s!=='Neu'?`<span class="st">${esc(c.s)}</span>`:''}</h3>
+    <div class="meta">${esc(r.b)} · <span class="kwh">${esc(r.k)} kWh</span> · ${esc(r.e)}</div>
+    <div class="meta">${esc(l.addr||'Adresse fehlt')}${l.phone?' · '+esc(l.phone):''}</div>
+    <p class="why" style="grid-column:1/-1">${esc(r.w)}${c.n?`<br><b>Notiz:</b> ${esc(c.n)}`:''}</p>
+    <div class="acts">
+      ${l.phone?`<a class="call" href="tel:${esc(l.phone.replace(/[^\d+]/g,''))}">Anrufen</a>`:''}
+      ${l.nav?`<a href="${esc(l.nav)}" target="_blank" rel="noopener">Navigation</a>`:''}
+      ${l.maps?`<a href="${esc(l.maps)}" target="_blank" rel="noopener">Maps</a>`:''}
+      ${l.web?`<a href="${esc(/^https?:/.test(l.web)?l.web:'https://'+l.web)}" target="_blank" rel="noopener">Website</a>`:''}
+      ${l.imp?`<a href="${esc(l.imp)}" target="_blank" rel="noopener">Impressum</a>`:''}
+      <a href="${esc(l.nd)}" target="_blank" rel="noopener">North Data</a>
+      <button type="button" data-crm>Status / Notiz</button>
+    </div>
+    <div class="crm"><select data-s aria-label="Status">${STATI.map(s=>`<option${(c.s||'Neu')===s?' selected':''}>${s}</option>`).join('')}</select>
+      <textarea data-n rows="2" placeholder="Notiz, Entscheider, Termin…">${esc(c.n||'')}</textarea></div>
+  </article>`}).join('');
+}
+$('#chips').addEventListener('click',e=>{const b=e.target.closest('[data-g]');if(!b)return;filter=b.dataset.g;render()});
+$('#list').addEventListener('click',e=>{if(e.target.matches('[data-crm]'))e.target.closest('.lead').querySelector('.crm').classList.toggle('open')});
+$('#list').addEventListener('change',e=>{const a=e.target.closest('.lead');if(!a)return;const id=a.dataset.id;crm[id]=crm[id]||{};
+  if(e.target.matches('[data-s]'))crm[id].s=e.target.value;if(e.target.matches('[data-n]'))crm[id].n=e.target.value;store.set('crm',crm);render();
+  const el=document.querySelector(`.lead[data-id="${CSS.escape(id)}"] .crm`);if(el)el.classList.add('open')});
+$('#f').addEventListener('submit',search);
+$('#setBtn').addEventListener('click',()=>{$('#key').value=store.get('key','');$('#minP').value=store.get('minP','C');
+  const u=store.get('usage',{}),m=new Date().toISOString().slice(0,7);$('#usage').textContent=`Google-Abfragen diesen Monat: ${u[m]||0} (Gratiskontingent ca. 1.000, danach kostenpflichtig).`;$('#dlg').showModal()});
+$('#close').addEventListener('click',()=>{store.set('key',$('#key').value.trim());store.set('minP',$('#minP').value);$('#dlg').close();render()});
+$('#csv').addEventListener('click',()=>{
+  if(!leads.length)return;
+  const head=['Priorität','Firma','Branche','Adresse','Telefon','Website','Geschätzter Verbrauch (kWh/Jahr)','Energieträger','Begründung','Status','Notiz','Impressum','North Data','Google Maps','Quelle'];
+  const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
+  const rows=leads.map(l=>{const c=crm[l.id]||{};return [l.rule.p,l.name,l.rule.b,l.addr,l.phone,l.web,l.rule.k,l.rule.e,l.rule.w,c.s||'Neu',c.n||'',l.imp,l.nd,l.maps,l.src]});
+  const csv='﻿'+[head,...rows].map(r=>r.map(q).join(';')).join('\r\n');
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));a.download=`Leads_${lastPlz}.csv`;document.body.appendChild(a);a.click();a.remove();
+});
+const last=store.get('last',null);
+if(last){$('#plz').value=last.plz;$('#rad').value=String(last.km);lastPlz=last.plz;leads=store.get('cache_'+last.plz+'_'+last.km,[]);if(leads.length)setStatus(`Letzte Suche: ${leads.length} Betriebe für ${last.plz}. Neu suchen für aktuelle Daten.`)}
+render();
+}
+</script>
+</body>
+</html>
