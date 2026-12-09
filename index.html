@@ -153,9 +153,21 @@ nwr(SCOPE)["tourism"~"^(hotel|guest_house|motel)$"];nwr(SCOPE)["leisure"~"^(fitn
   const q=km>0
     ?`[out:json][timeout:60];(${sel.replaceAll('SCOPE','around:'+(km*1000+1500)+','+c.lat+','+c.lon)});out center tags;`
     :`[out:json][timeout:60];area["boundary"="postal_code"]["postal_code"="${plz}"]->.a;(${sel.replaceAll('SCOPE','area.a')});out center tags;`;
-  const r=await fetch('https://overpass-api.de/api/interpreter',{method:'POST',body:'data='+encodeURIComponent(q),headers:{'Content-Type':'application/x-www-form-urlencoded'}});
-  if(!r.ok) throw new Error('OpenStreetMap antwortet nicht ('+r.status+')');
-  const j=await r.json();
+  const SERVERS=['https://overpass-api.de/api/interpreter','https://maps.mail.ru/osm/tools/overpass/api/interpreter','https://overpass.private.coffee/api/interpreter','https://overpass.kumi.systems/api/interpreter'];
+  // Alle Server gleichzeitig fragen, die erste gültige Antwort gewinnt
+  const ctrls=SERVERS.map(()=>new AbortController());const timer=setTimeout(()=>ctrls.forEach(c=>c.abort()),60000);
+  let j=null,last='';
+  try{
+    j=await Promise.any(SERVERS.map(async(u,i)=>{
+      const r=await fetch(u,{signal:ctrls[i].signal,method:'POST',body:'data='+encodeURIComponent(q),headers:{'Content-Type':'application/x-www-form-urlencoded'}});
+      if(!r.ok) throw new Error(r.status);
+      const t=JSON.parse(await r.text());
+      if(t.remark&&/error|timeout/i.test(t.remark)&&!t.elements.length) throw new Error('Zeitüberschreitung');
+      return t;
+    }));
+  }catch(x){last=(x.errors||[x]).map(e=>e.message).join(', ')}
+  clearTimeout(timer);ctrls.forEach(c=>c.abort());
+  if(!j) throw new Error('OpenStreetMap gerade nicht erreichbar ('+last+'), bitte gleich nochmal suchen');
   return j.elements.filter(e=>e.tags&&e.tags.name).map(e=>{const t=e.tags;
     const addr=[[t['addr:street'],t['addr:housenumber']].filter(Boolean).join(' '),[t['addr:postcode'],t['addr:city']].filter(Boolean).join(' ')].filter(Boolean).join(', ');
     return {name:t.name,text:[t.name,t.amenity,t.shop,t.craft,t.office,t.cuisine,t.man_made,t.building,t.tourism,t.leisure,t.industrial,t.operator].filter(Boolean).join(' '),
@@ -219,7 +231,7 @@ async function search(e){
     setStatus('Ort wird gesucht…');
     const c=await nominatim(plz);
     let raw=[];const errs=[];
-    setStatus('OpenStreetMap wird durchsucht…');
+    setStatus('OpenStreetMap wird durchsucht… (kann bis zu 30 Sekunden dauern)');
     try{raw=raw.concat(await osm(plz,km,c))}catch(x){errs.push(x.message)}
     const key=store.get('key','');
     if(key){try{raw=raw.concat(await google(plz,km,c,key,setStatus))}catch(x){errs.push(x.message)}}
